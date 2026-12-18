@@ -5,6 +5,7 @@ import 'screens/about_screen.dart';
 import 'screens/favorites_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/search_screen.dart';
+import 'services/favorites_storage.dart';
 import 'services/meal_api.dart';
 import 'services/settings_storage.dart';
 
@@ -45,11 +46,11 @@ class _RecipeAppState extends State<RecipeApp> {
     });
   }
 
-  void _setDarkMode(bool isDark) {
+  Future<void> _setDarkMode(bool isDark) async {
     setState(() {
       _isDarkMode = isDark;
     });
-    _settings.saveDarkMode(isDark);
+    await _settings.saveDarkMode(isDark);
   }
 
   @override
@@ -99,8 +100,25 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  final FavoritesStorage _favoritesStorage = FavoritesStorage();
+
   /// 0 = Home, 1 = Search, 2 = Favorites
   int _selectedIndex = 0;
+  int _favoritesCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFavoritesCount();
+  }
+
+  Future<void> _loadFavoritesCount() async {
+    final favorites = await _favoritesStorage.loadFavorites();
+    if (!mounted) return;
+    setState(() {
+      _favoritesCount = favorites.length;
+    });
+  }
 
   Widget _buildTab() {
     switch (_selectedIndex) {
@@ -108,17 +126,33 @@ class _MainShellState extends State<MainShell> {
         return SearchScreen(api: widget.api);
       case 2:
         // Built again every time the tab is opened, so the list is fresh.
-        return FavoritesScreen(api: widget.api);
+        return FavoritesScreen(
+          api: widget.api,
+          onCountChanged: (count) {
+            if (_favoritesCount != count) {
+              setState(() {
+                _favoritesCount = count;
+              });
+            }
+          },
+        );
       default:
         return HomeScreen(api: widget.api);
     }
+  }
+
+  String get _appBarTitle {
+    if (_selectedIndex == 2) {
+      return 'My favourate : $_favoritesCount';
+    }
+    return AppInfo.appName;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppInfo.appName),
+        title: Text(_appBarTitle),
         actions: [
           IconButton(
             tooltip: widget.isDarkMode ? 'Light mode' : 'Dark mode',
@@ -131,7 +165,7 @@ class _MainShellState extends State<MainShell> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const AboutScreen()),
+                MaterialPageRoute(builder: (_) => const AboutScreen()),
               );
             },
           ),
@@ -144,6 +178,9 @@ class _MainShellState extends State<MainShell> {
           setState(() {
             _selectedIndex = index;
           });
+          if (index == 2) {
+            _loadFavoritesCount();
+          }
         },
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
