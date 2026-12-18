@@ -7,12 +7,15 @@ import '../widgets/meal_card.dart';
 import '../widgets/status_views.dart';
 import 'meal_detail_screen.dart';
 
-/// Favorites tab: all meals the user saved with the heart button.
-/// The list is read from shared_preferences, so it survives an app restart.
 class FavoritesScreen extends StatefulWidget {
   final MealApi api;
+  final ValueChanged<int>? onCountChanged;
 
-  FavoritesScreen({super.key, MealApi? api}) : api = api ?? MealApi();
+  FavoritesScreen({
+    super.key,
+    MealApi? api,
+    this.onCountChanged,
+  }) : api = api ?? MealApi();
 
   @override
   State<FavoritesScreen> createState() => _FavoritesScreenState();
@@ -30,18 +33,22 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     _loadFavorites();
   }
 
+  // Load favorite meals.
   Future<void> _loadFavorites() async {
     final favorites = await _storage.loadFavorites();
+
     if (!mounted) return;
+
     setState(() {
       _favorites = favorites;
       _isLoading = false;
     });
+
+    widget.onCountChanged?.call(_favorites.length);
   }
 
+  // Open meal details.
   Future<void> _openMeal(Meal meal) async {
-    // Wait until the user comes back from the detail screen,
-    // because they may have removed the meal from favorites there.
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -52,16 +59,39 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         ),
       ),
     );
-    _loadFavorites();
+
+    await _loadFavorites();
   }
 
+  // Remove favorite meal.
   Future<void> _removeMeal(Meal meal) async {
     await _storage.removeFavorite(meal.id);
-    await _loadFavorites();
+
     if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+    await _loadFavorites();
+
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${meal.name} removed from favorites')),
+      SnackBar(
+        content: Text('${meal.name} removed from favorites'),
+      ),
+    );
+  }
+
+  Widget _buildTitleHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      color: Theme.of(context).colorScheme.primaryContainer.withAlpha(50),
+      child: Text(
+        'My favourate : ${_favorites.length}',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+        textAlign: TextAlign.center,
+      ),
     );
   }
 
@@ -71,27 +101,46 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       return const LoadingView();
     }
     if (_favorites.isEmpty) {
-      return const EmptyView(
-        icon: Icons.favorite_border,
-        message: 'No favorites yet.\nTap the heart on a recipe to save it.',
+      return Column(
+        children: [
+          _buildTitleHeader(),
+          const Expanded(
+            child: EmptyView(
+              icon: Icons.favorite_border,
+              message:
+                  'No favorites yet.\nTap the heart on a recipe to save it.',
+            ),
+          ),
+        ],
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      itemCount: _favorites.length,
-      itemBuilder: (context, index) {
-        final meal = _favorites[index];
-        return MealCard(
-          meal: meal,
-          onTap: () => _openMeal(meal),
-          trailing: IconButton(
-            tooltip: 'Remove',
-            icon: const Icon(Icons.favorite, color: Colors.red),
-            onPressed: () => _removeMeal(meal),
+    return Column(
+      children: [
+        _buildTitleHeader(),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            itemCount: _favorites.length,
+            itemBuilder: (context, index) {
+              final meal = _favorites[index];
+
+              return MealCard(
+                meal: meal,
+                onTap: () => _openMeal(meal),
+                trailing: IconButton(
+                  tooltip: 'Remove',
+                  icon: const Icon(
+                    Icons.favorite,
+                    color: Colors.red,
+                  ),
+                  onPressed: () => _removeMeal(meal),
+                ),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
